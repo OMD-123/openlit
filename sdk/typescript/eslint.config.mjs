@@ -16,7 +16,8 @@ export default [
         argsIgnorePattern: "^_",
         varsIgnorePattern: "^_",
         // typescript-eslint 8 started reporting unused catch bindings.
-        caughtErrors: "none",
+        caughtErrors: "all",
+        caughtErrorsIgnorePattern: "^_",
       }],
       // Each instrumentation exports its own config interface, so callers
       // keep a stable name when options are added later.

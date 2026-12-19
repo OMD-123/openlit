@@ -577,19 +577,16 @@ def process_chunk(scope, chunk):
         message_usage = message.get("usage") or {}
         scope._response_id = message.get("id")
         scope._input_tokens = message_usage.get("input_tokens", 0) or 0
-        # Extract cache tokens from message_start event (default 0 when absent)
-        scope._cache_creation_input_tokens = (
-            message_usage.get("cache_creation", {})
-            .get("ephemeral_5m_input_tokens")
-        )
-        if scope._cache_creation_input_tokens is None:
-            scope._cache_creation_input_tokens = (
-                message_usage.get("cache_creation_input_tokens", 0) or 0
-            )
+        # Extract cache tokens from message_start event (default 0 when absent).
+        # `cache_creation` may be absent or None in SDK dumps, so normalize with
+        # `or {}` before reading its fields.
+        cache_creation = message_usage.get("cache_creation") or {}
+        cache_creation_5m = cache_creation.get("ephemeral_5m_input_tokens")
+        if cache_creation_5m is None:
+            cache_creation_5m = message_usage.get("cache_creation_input_tokens", 0)
+        scope._cache_creation_input_tokens = cache_creation_5m or 0
         scope._cache_creation_1h_input_tokens = (
-            message_usage.get("cache_creation", {})
-            .get("ephemeral_1h_input_tokens", 0)
-            or 0
+            cache_creation.get("ephemeral_1h_input_tokens", 0) or 0
         )
         scope._cache_read_input_tokens = (
             message_usage.get("cache_read_input_tokens", 0) or 0
@@ -646,13 +643,13 @@ def process_chunk(scope, chunk):
         # that does report a cache field authoritative while leaving the
         # message_start values alone when it does not, which is what the Go SDK
         # in this repository already does (sdk/go/.../anthropic/streaming.go).
-        cache_creation = usage.get("cache_creation", {})
+        cache_creation = usage.get("cache_creation") or {}
         cache_creation_5m = cache_creation.get("ephemeral_5m_input_tokens")
         if cache_creation_5m is not None:
             scope._cache_creation_input_tokens = cache_creation_5m or 0
-        else:
+        elif usage.get("cache_creation_input_tokens") is not None:
             scope._cache_creation_input_tokens = (
-                usage.get("cache_creation_input_tokens", 0) or 0
+                usage.get("cache_creation_input_tokens") or 0
             )
         cache_creation_1h = cache_creation.get("ephemeral_1h_input_tokens")
         if cache_creation_1h is not None:
@@ -715,6 +712,7 @@ def common_chat_logic(
         input_tokens
         + getattr(scope, "_cache_read_input_tokens", 0)
         + getattr(scope, "_cache_creation_input_tokens", 0)
+        + getattr(scope, "_cache_creation_1h_input_tokens", 0)
     )
 
     # Common Span Attributes
@@ -827,7 +825,8 @@ def common_chat_logic(
     if hasattr(scope, "_cache_creation_input_tokens"):
         scope._span.set_attribute(
             SemanticConvention.GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS,
-            scope._cache_creation_input_tokens,
+            getattr(scope, "_cache_creation_input_tokens", 0)
+            + getattr(scope, "_cache_creation_1h_input_tokens", 0),
         )
 
     # Compute version hash regardless of content capture so versions still
@@ -894,7 +893,8 @@ def common_chat_logic(
                 ),
                 "cache_creation_input_tokens": getattr(
                     scope, "_cache_creation_input_tokens", 0
-                ),
+                )
+                + getattr(scope, "_cache_creation_1h_input_tokens", 0),
                 **version_extras,
             }
             if capture_message_content and system_raw:
@@ -1018,13 +1018,13 @@ def process_chat_response(
     usage = response_dict.get("usage", {})
     scope._input_tokens = usage.get("input_tokens", 0) or 0
     scope._output_tokens = usage.get("output_tokens", 0) or 0
-    cache_creation = usage.get("cache_creation", {})
+    cache_creation = usage.get("cache_creation") or {}
     cache_creation_5m = cache_creation.get("ephemeral_5m_input_tokens")
     if cache_creation_5m is not None:
         scope._cache_creation_input_tokens = cache_creation_5m or 0
-    else:
+    elif usage.get("cache_creation_input_tokens") is not None:
         scope._cache_creation_input_tokens = (
-            usage.get("cache_creation_input_tokens", 0) or 0
+            usage.get("cache_creation_input_tokens") or 0
         )
     scope._cache_creation_1h_input_tokens = (
         cache_creation.get("ephemeral_1h_input_tokens", 0) or 0

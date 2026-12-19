@@ -485,8 +485,8 @@ def get_chat_model_cost(
     completion_tokens,
     cache_read_tokens=0,
     cache_creation_tokens=0,
-    cache_creation_1h_tokens=0,
     prompt_tokens_include_cache=False,
+    cache_creation_1h_tokens=0,
 ):
     """
     Retrieve the cost of processing for a given model based on prompt and tokens.
@@ -531,6 +531,7 @@ def get_chat_model_cost(
 
         cache_read_tokens = cache_read_tokens or 0
         cache_creation_tokens = cache_creation_tokens or 0
+        cache_creation_1h_tokens = cache_creation_1h_tokens or 0
 
         billable_prompt_tokens = prompt_tokens
         cache_cost = 0.0
@@ -549,14 +550,13 @@ def get_chat_model_cost(
             if prompt_tokens_include_cache:
                 billable_prompt_tokens -= cache_creation_tokens
 
-        if "cacheCreation1hPrice" in model_pricing:
-            cache_cost += (
-                cache_creation_1h_tokens / 1000
-            ) * (model_pricing["cacheCreation1hPrice"] or 0)
-        elif "cacheCreationPrice" in model_pricing:
-            cache_cost += (
-                cache_creation_1h_tokens / 1000
-            ) * (model_pricing["cacheCreationPrice"] or 0)
+        cache_1h_price = model_pricing.get(
+            "cacheCreation1hPrice", model_pricing.get("cacheCreationPrice")
+        )
+        if cache_1h_price is not None:
+            cache_cost += (cache_creation_1h_tokens / 1000) * cache_1h_price
+            if prompt_tokens_include_cache:
+                billable_prompt_tokens -= cache_creation_1h_tokens
 
         billable_prompt_tokens = max(billable_prompt_tokens, 0)
 
