@@ -472,6 +472,9 @@ def _fallback_chat_pricing(model):
     cache_write = price.cache_write.get("5m")
     if cache_write is not None:
         model_pricing["cacheCreationPrice"] = cache_write / 1000
+    cache_write_1h = price.cache_write.get("1h")
+    if cache_write_1h is not None:
+        model_pricing["cacheCreation1hPrice"] = cache_write_1h / 1000
     return model_pricing
 
 
@@ -482,6 +485,7 @@ def get_chat_model_cost(
     completion_tokens,
     cache_read_tokens=0,
     cache_creation_tokens=0,
+    cache_creation_1h_tokens=0,
     prompt_tokens_include_cache=False,
 ):
     """
@@ -544,6 +548,15 @@ def get_chat_model_cost(
             )
             if prompt_tokens_include_cache:
                 billable_prompt_tokens -= cache_creation_tokens
+
+        if "cacheCreation1hPrice" in model_pricing:
+            cache_cost += (
+                cache_creation_1h_tokens / 1000
+            ) * (model_pricing["cacheCreation1hPrice"] or 0)
+        elif "cacheCreationPrice" in model_pricing:
+            cache_cost += (
+                cache_creation_1h_tokens / 1000
+            ) * (model_pricing["cacheCreationPrice"] or 0)
 
         billable_prompt_tokens = max(billable_prompt_tokens, 0)
 
